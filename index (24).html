@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karaoke-Abend</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#140b26;--bg2:#1f1238;--ink:#f6f1ff;--dim:#a99bc7;--acc:#ff3d7f;--hi:#ffd23f;--ok:#4be3a3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit}
+button{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;border:2px solid #3a2a5c;color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+input{width:100%;background:#0d0619;color:var(--ink);border:2px solid #3a2a5c;border-radius:12px;padding:12px 14px;font-size:16px}
+label{display:block;font-weight:600;margin:14px 0 6px}
+a{color:var(--hi)}
+code{background:#0d0619;padding:3px 7px;border-radius:6px;overflow-wrap:anywhere}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Setup */
+.setup{max-width:640px;margin:0 auto;padding:32px 18px}
+.setup h1{font-size:40px;line-height:1.05;margin:0 0 8px}
+.setup ol li{margin-bottom:12px}
+.err{color:#ff8fae;font-weight:600}
+
+/* Bühne */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh}
+.lyr{display:flex;flex-direction:column;padding:28px 40px;background:radial-gradient(ellipse at 30% 20%,#2c1650,var(--bg) 70%);overflow:hidden}
+.now{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+#singer{font-size:clamp(26px,3.4vw,48px);font-weight:800;color:var(--hi)}
+#song{font-size:clamp(17px,1.6vw,24px);color:var(--dim)}
+.badge{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:#3a2a5c}
+.badge.k{background:var(--ok);color:#06281a}
+#lines{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.35em;text-align:center}
+#lines div{font-size:clamp(22px,2.6vw,38px);color:var(--dim);font-weight:600;transition:all .25s}
+#lines .prev{opacity:.35;font-size:clamp(18px,2vw,28px)}
+#lines .cur{font-size:clamp(34px,4.6vw,72px);font-weight:800;line-height:1.15;background:linear-gradient(90deg,var(--hi) var(--p,0%),var(--ink) var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
+#lines .plain{font-size:clamp(18px,1.8vw,26px);color:var(--ink);white-space:pre-wrap;text-align:center;overflow:auto;max-height:70vh}
+.bar{height:6px;background:#2a1b45;border-radius:3px;overflow:hidden}
+#prog{height:100%;width:0;background:var(--acc)}
+.offs{font-size:13px;color:var(--dim);margin-top:6px;min-height:20px}
+
+aside{background:var(--bg2);padding:20px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+.qrbox{background:#fff;color:#140b26;border-radius:16px;padding:14px;text-align:center}
+.qrbox #qr{display:flex;justify-content:center}
+.qrbox p{margin:8px 0 0;font-weight:800}
+aside h3{margin:6px 0 0;font-size:18px}
+#queue{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#queue li{background:#2a1b45;border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+#queue b{display:block}
+#queue small{color:var(--dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#queue .acts{display:flex;gap:4px;align-items:center}
+#queue .acts button{min-height:36px;padding:4px 10px;font-size:14px;background:#3a2a5c}
+#queue .tag{grid-column:1/-1;font-size:12px;color:var(--dim)}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
+.ctl button{font-size:15px}
+details{font-size:15px;color:var(--dim)}
+details summary{cursor:pointer;min-height:32px}
+details input{width:90px;padding:6px 10px}
+details button{margin-top:8px;width:100%}
+
+#overlay{position:fixed;inset:0;background:rgba(10,5,20,.94);display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:10}
+#overlay .box{max-width:760px}
+#overlay h2{font-size:clamp(30px,4vw,56px);line-height:1.1;margin:0 0 10px}
+#overlay .big{color:var(--hi)}
+#overlay p{color:var(--dim);font-size:20px}
+#overlay .count{font-size:90px;font-weight:800;color:var(--acc);line-height:1}
+#overlay .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+#ovqr{display:inline-block;background:#fff;padding:16px;border-radius:16px;margin-top:10px}
+
+@media (max-width:900px){.stage{grid-template-columns:1fr;height:auto}.lyr{min-height:70vh;padding:20px}}
+
+/* Gäste */
+.guest{max-width:520px;margin:0 auto;padding:20px 16px 60px}
+.guest h1{font-size:34px;line-height:1.05;margin:4px 0 2px}
+.guest .sub{color:var(--dim);margin:0 0 10px}
+#gstatus{font-weight:600;color:var(--hi)}
+.nowcard{background:var(--bg2);border-radius:14px;padding:12px 14px;margin:12px 0}
+.srow{display:flex;gap:8px;margin-top:10px}
+.srow button{flex:none}
+#res{list-style:none;padding:0;margin:14px 0;display:flex;flex-direction:column;gap:8px}
+#res li{display:flex;gap:10px;align-items:center;background:var(--bg2);border-radius:12px;padding:8px}
+#res img{width:48px;height:48px;border-radius:6px;flex:none;object-fit:cover;background:#2a1b45}
+#res .t{flex:1}
+#res .t b,#res .t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#res .t small{color:var(--dim)}
+#gmsg{font-weight:600;margin:10px 0}
+#gmsg.ok{color:var(--ok)}
+#gq{padding-left:22px}
+#gq li{margin-bottom:6px}
+#gq li.me{color:var(--hi);font-weight:600}
+#gq small{color:var(--dim)}
+
+/* Druck */
+#printSheet{display:none}
+@media print{
+  body{background:#fff}
+  body>*:not(#printSheet){display:none!important}
+  #printSheet{display:block;color:#000;text-align:center;font-family:Rubik,sans-serif}
+  #printSheet .pg{page-break-after:always;padding-top:40px}
+  #printSheet h1{font-size:54px;margin:0 0 10px}
+  #printSheet p{font-size:24px;margin:8px 0}
+  #printSheet .q{display:inline-block;margin:24px 0}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="printSheet"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+const params = new URLSearchParams(location.search);
+const BASE = location.origin + location.pathname;
+const rnd = n => { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; return [...crypto.getRandomValues(new Uint8Array(n))].map(x => a[x % a.length]).join(''); };
+const app = $('#app');
+
+if (params.get('join')) guest(params.get('join'));
+else hostInit();
+
+/* =========================================================
+   GAST (Handy am Tisch)
+   ========================================================= */
+function guest(room) {
+  app.innerHTML = `
+  <div class="guest">
+    <h1>Karaoke-Abend</h1>
+    <p class="sub">Name eintragen, Lied suchen, auswählen – fertig.</p>
+    <p id="gstatus">Verbinde mit der Bühne …</p>
+    <div class="nowcard hidden" id="gnow"></div>
+    <form id="gf">
+      <label for="nm">Dein Name</label>
+      <input id="nm" maxlength="30" autocomplete="nickname" placeholder="z. B. Josef">
+      <label for="q">Lied oder Interpret</label>
+      <div class="srow"><input id="q" maxlength="100" placeholder="z. B. Skandal im Sperrbezirk"><button>Suchen</button></div>
+    </form>
+    <div id="gmsg"></div>
+    <ul id="res"></ul>
+    <h3>Warteschlange</h3>
+    <ol id="gq"><li><small>Noch leer</small></li></ol>
+  </div>`;
+  const nm = $('#nm');
+  nm.value = LS.get('kk-name', '');
+  let peer, conn, rid = 0, retryT = null, results = [];
+  const status = t => { $('#gstatus').textContent = t; $('#gstatus').classList.toggle('hidden', !t); };
+  const msg = (t, ok) => { const m = $('#gmsg'); m.textContent = t; m.className = ok ? 'ok' : ''; };
+
+  function connect() {
+    clearTimeout(retryT);
+    try { peer && peer.destroy(); } catch {}
+    status('Verbinde mit der Bühne …');
+    peer = new Peer();
+    peer.on('open', () => {
+      conn = peer.connect(room, { reliable: true });
+      conn.on('open', () => { status(''); conn.send({ t: 'hello' }); });
+      conn.on('data', onData);
+      conn.on('close', retry);
+      conn.on('error', retry);
+    });
+    peer.on('error', e => {
+      if (e.type === 'peer-unavailable') status('Der Karaoke-Bildschirm ist gerade nicht online. Neuer Versuch gleich …');
+      else status('Verbindung unterbrochen. Neuer Versuch gleich …');
+      retry();
+    });
+  }
+  function retry() { clearTimeout(retryT); retryT = setTimeout(connect, 3000); }
+  const send = m => { if (conn && conn.open) { conn.send(m); return true; } msg('Keine Verbindung zur Bühne – kurz warten.'); return false; };
+
+  function onData(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'results' && m.rid === rid) {
+      results = Array.isArray(m.items) ? m.items : [];
+      msg(results.length ? '' : 'Nichts gefunden – anders schreiben?');
+      $('#res').innerHTML = results.map((r, i) => `
+        <li><img src="${esc(r.img)}" alt=""><div class="t"><b>${esc(r.name)}</b><small>${esc(r.artist)}</small></div>
+        <button data-i="${i}">Auswählen</button></li>`).join('');
+    }
+    if (m.t === 'added') {
+      $('#res').innerHTML = ''; $('#q').value = '';
+      msg(`Super, ${nm.value.trim()}! Du bist auf Platz ${m.pos}.`, true);
+    }
+    if (m.t === 'err') msg(String(m.msg || 'Fehler'));
+    if (m.t === 'queue') {
+      const me = nm.value.trim().toLowerCase();
+      const g = $('#gnow');
+      g.classList.toggle('hidden', !m.now);
+      if (m.now) g.innerHTML = `Jetzt singt <b>${esc(m.now.s)}</b>: ${esc(m.now.n)}`;
+      const list = Array.isArray(m.list) ? m.list : [];
+      $('#gq').innerHTML = list.length ? list.map(x =>
+        `<li class="${String(x.s).toLowerCase() === me ? 'me' : ''}">${esc(x.s)} <small>– ${esc(x.n)}</small></li>`).join('')
+        : '<li><small>Noch leer – trau dich!</small></li>';
+    }
+  }
+
+  $('#gf').addEventListener('submit', e => {
+    e.preventDefault();
+    const q = $('#q').value.trim();
+    if (!nm.value.trim()) { msg('Bitte zuerst deinen Namen eintragen.'); nm.focus(); return; }
+    if (!q) return;
+    LS.set('kk-name', nm.value.trim());
+    rid++;
+    if (send({ t: 'search', q, rid })) { msg('Suche …'); $('#res').innerHTML = ''; }
+  });
+  $('#res').addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]'); if (!b) return;
+    const r = results[+b.dataset.i]; if (!r) return;
+    if (send({ t: 'add', name: nm.value.trim(), track: r })) { b.disabled = true; b.textContent = '…'; }
+  });
+  connect();
+}
+
+/* =========================================================
+   BÜHNE (Laptop / Fernseher, mit Spotify)
+   ========================================================= */
+const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
+
+async function challenge(v) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
+  return btoa(String.fromCharCode(...new Uint8Array(d))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function login() {
+  const v = rnd(64);
+  LS.set('kk-ver', v);
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+    response_type: 'code', client_id: LS.get('kk-cid'), scope: SCOPES, redirect_uri: BASE,
+    code_challenge_method: 'S256', code_challenge: await challenge(v)
+  });
+}
+async function tokenReq(body) {
+  const r = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body)
+  });
+  if (!r.ok) throw new Error('Anmeldung fehlgeschlagen (' + r.status + ')');
+  const j = await r.json();
+  const t = { access: j.access_token, refresh: j.refresh_token || (LS.get('kk-tok', {}) || {}).refresh, exp: Date.now() + (j.expires_in - 60) * 1000 };
+  LS.set('kk-tok', t);
+  return t;
+}
+async function token() {
+  let t = LS.get('kk-tok', null);
+  if (!t) throw new Error('Nicht angemeldet');
+  if (Date.now() > t.exp) {
+    try { t = await tokenReq({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: LS.get('kk-cid') }); }
+    catch (e) { LS.del('kk-tok'); throw new Error('Spotify-Anmeldung abgelaufen – bitte neu verbinden.'); }
+  }
+  return t.access;
+}
+async function api(path, opt = {}) {
+  const go = async () => fetch('https://api.spotify.com/v1' + path, { ...opt, headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' } });
+  let r = await go();
+  if (r.status === 401) { const t = LS.get('kk-tok'); if (t) { t.exp = 0; LS.set('kk-tok', t); } r = await go(); }
+  if (r.status === 204 || r.status === 202) return null;
+  if (!r.ok) throw new Error('Spotify ' + r.status + ': ' + (await r.text()).slice(0, 160));
+  const tx = await r.text();
+  return tx ? JSON.parse(tx) : null;
+}
+
+async function hostInit() {
+  let err = '';
+  if (params.get('code')) {
+    try {
+      await tokenReq({ grant_type: 'authorization_code', code: params.get('code'), redirect_uri: BASE, client_id: LS.get('kk-cid'), code_verifier: LS.get('kk-ver') });
+    } catch (e) { err = e.message; }
+    history.replaceState(null, '', BASE);
+  }
+  if (params.get('error')) { err = 'Spotify hat die Anmeldung abgelehnt: ' + params.get('error'); history.replaceState(null, '', BASE); }
+  if (!LS.get('kk-cid') || !LS.get('kk-tok')) return renderSetup(err);
+  renderStage();
+}
+
+function renderSetup(err) {
+  app.innerHTML = `
+  <div class="setup">
+    <h1>Karaoke-Abend einrichten</h1>
+    <p>Einmalig nötig. Du brauchst Spotify Premium.</p>
+    <ol>
+      <li>Öffne <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> und klicke <b>Create app</b>.</li>
+      <li>Name: z. B. „Karaoke“. Bei <b>Redirect URI</b> genau das eintragen:<br><code id="ru"></code> <button class="ghost" id="cp" type="button">Kopieren</button></li>
+      <li>Bei den APIs <b>Web API</b> und <b>Web Playback SDK</b> anhaken, speichern.</li>
+      <li>Die <b>Client ID</b> der App kopieren und hier einfügen:</li>
+    </ol>
+    <label for="cid">Client ID</label>
+    <input id="cid" placeholder="32 Zeichen, z. B. 8f3a…">
+    <p class="err" id="serr"></p>
+    <button id="go">Mit Spotify verbinden</button>
+  </div>`;
+  $('#ru').textContent = BASE;
+  $('#serr').textContent = err || '';
+  $('#cid').value = LS.get('kk-cid', '');
+  $('#cp').onclick = () => navigator.clipboard.writeText(BASE).then(() => $('#cp').textContent = 'Kopiert', () => {});
+  $('#go').onclick = () => {
+    const v = $('#cid').value.trim();
+    if (!/^[0-9a-f]{32}$/i.test(v)) { $('#serr').textContent = 'Das sieht nicht nach einer Client ID aus (32 Zeichen, 0–9 und a–f).'; return; }
+    LS.set('kk-cid', v);
+    login();
+  };
+}
+
+function renderStage() {
+  /* ---------- Zustand ---------- */
+  let room = LS.get('kk-room', null);
+  if (!room) { room = 'karaoke-' + rnd(10); LS.set('kk-room', room); }
+  const JOIN = BASE + '?join=' + room;
+  const cfg = Object.assign({ limit: 2, countdown: 15 }, LS.get('kk-cfg', {}));
+  let queue = LS.get('kk-queue', []);
+  let cur = null, player = null, devId = null, ready = false;
+  let base = { pos: 0, t: 0, paused: true, dur: 0 }, lastPos = 0, startedAt = 0, ending = false;
+  let lineIdx = -2, cdT = null, wakeLock = null;
+  const prep = {};
+  const conns = new Set();
+  const save = () => LS.set('kk-queue', queue.map(q => ({ ...q, status: q.status === 'loading' ? 'new' : q.status })));
+
+  app.innerHTML = `
+  <div class="stage">
+    <main class="lyr">
+      <div class="now"><span id="singer">Karaoke-Abend</span><span id="song">Scannt den QR-Code und wünscht euch ein Lied</span><span id="badge"></span></div>
+      <div id="lines"></div>
+      <div class="bar"><div id="prog"></div></div>
+      <div class="offs" id="offs"></div>
+    </main>
+    <aside>
+      <div class="qrbox"><div id="qr"></div><p>Scannen &amp; Lied wünschen</p></div>
+      <h3>Warteschlange <span id="qc"></span></h3>
+      <ol id="queue"></ol>
+      <div class="ctl">
+        <button id="bPlay" class="ghost">Pause</button>
+        <button id="bNext">Nächstes Lied</button>
+        <button id="bMinus" class="ghost" title="Text früher (Pfeil links)">Text −0,5 s</button>
+        <button id="bPlus" class="ghost" title="Text später (Pfeil rechts)">Text +0,5 s</button>
+        <button id="bFull" class="ghost">Vollbild</button>
+        <button id="bPrint" class="ghost">QR drucken</button>
+      </div>
+      <details>
+        <summary>Einstellungen</summary>
+        <label>Max. Lieder pro Person in der Warteschlange <input id="sLimit" type="number" min="1" max="10"></label>
+        <label>Countdown vor dem nächsten Lied (Sek.) <input id="sCd" type="number" min="0" max="120"></label>
+        <button class="ghost" id="bClear">Warteschlange leeren</button>
+        <button class="ghost" id="bRoom">Neuen QR-Code erzeugen</button>
+        <button class="ghost" id="bOut">Von Spotify abmelden</button>
+        <p>Tasten: Leertaste = Pause, N = nächstes Lied, ← → = Text verschieben.</p>
+      </details>
+    </aside>
+  </div>
+  <div id="overlay"><div class="box">
+    <h2>Bereit für den Karaoke-Abend?</h2>
+    <p id="ovtext">Der Browser braucht einen Klick, bevor er Musik abspielen darf.</p>
+    <div class="row"><button id="bStart">Karaoke starten</button></div>
+  </div></div>`;
+
+  new QRCode($('#qr'), { text: JOIN, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+  $('#sLimit').value = cfg.limit; $('#sCd').value = cfg.countdown;
+  $('#sLimit').onchange = e => { cfg.limit = Math.max(1, +e.target.value || 2); LS.set('kk-cfg', cfg); };
+  $('#sCd').onchange = e => { cfg.countdown = Math.max(0, +e.target.value || 0); LS.set('kk-cfg', cfg); };
+
+  /* ---------- Overlay ---------- */
+  const ov = $('#overlay');
+  function overlay(html) { clearInterval(cdT); ov.querySelector('.box').innerHTML = html; ov.classList.remove('hidden'); }
+  function hideOverlay() { clearInterval(cdT); ov.classList.add('hidden'); }
+
+  $('#bStart').onclick = start;
+  function start() {
+    $('#ovtext').textContent = 'Verbinde mit Spotify …';
+    try { wakeLock || navigator.wakeLock?.request('screen').then(w => wakeLock = w, () => {}); } catch {}
+    window.onSpotifyWebPlaybackSDKReady = initPlayer;
+    if (window.Spotify) initPlayer();
+    else { const s = document.createElement('script'); s.src = 'https://sdk.scdn.co/spotify-player.js'; document.body.appendChild(s); }
+  }
+  function fail(t) {
+    overlay(`<h2>Da hakt was</h2><p>${esc(t)}</p><div class="row"><button id="bRe">Neu mit Spotify verbinden</button></div>`);
+    $('#bRe').onclick = login;
+  }
+
+  function initPlayer() {
+    player = new Spotify.Player({ name: 'Karaoke-Abend', volume: 0.85, getOAuthToken: cb => token().then(cb, e => fail(e.message)) });
+    player.addListener('ready', async ({ device_id }) => {
+      devId = device_id;
+      try { await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [devId], play: false }) }); } catch {}
+      ready = true;
+      showNext();
+    });
+    player.addListener('not_ready', () => { ready = false; });
+    player.addListener('initialization_error', e => fail('Der Browser unterstützt den Spotify-Player nicht: ' + e.message));
+    player.addListener('authentication_error', () => fail('Spotify-Anmeldung ungültig.'));
+    player.addListener('account_error', () => fail('Für die Wiedergabe braucht das Konto Spotify Premium.'));
+    player.addListener('playback_error', e => console.warn(e));
+    player.activateElement && player.activateElement();
+    player.connect();
+  }
+
+  /* ---------- Karaoke-Version + Text suchen ---------- */
+  const simple = s => String(s).toLowerCase()
+    .replace(/\s*[-–(\[].*?(remaster|version|edit|mix|live|mono|stereo|feat|from|deluxe).*$/i, '')
+    .replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
+
+  function kscore(t, o) {
+    const n = (t.name + ' ' + t.album.name + ' ' + t.artists.map(a => a.name).join(' ')).toLowerCase();
+    const words = simple(o.name).split(' ').filter(w => w.length > 2);
+    const hit = words.filter(w => n.includes(w)).length;
+    let s = 0;
+    if (/karaoke/.test(n)) s += 5;
+    if (/instrumental|backing track|playback|sing ?along|minus one/.test(n)) s += 3;
+    if (/a ?cap+el+a|vocals only|only vocals/.test(n)) s -= 10;
+    if (words.length) { s += 4 * hit / words.length; if (hit / words.length < 0.5) s -= 6; }
+    if (n.includes(o.artist.split(',')[0].toLowerCase())) s += 1;
+    return s;
+  }
+  async function findKaraoke(o) {
+    const nm = simple(o.name), ar = o.artist.split(',')[0];
+    let best = null;
+    for (const q of [`${nm} ${ar} karaoke`, `${nm} karaoke`, `${nm} ${ar} instrumental`]) {
+      try {
+        const r = await api('/search?type=track&limit=10&market=DE&q=' + encodeURIComponent(q));
+        for (const t of r?.tracks?.items || []) {
+          if (t.uri === o.uri) continue;
+          const sc = kscore(t, o);
+          if (sc >= 6 && (!best || sc > best.sc)) best = { sc, uri: t.uri, id: t.id, name: t.name, artist: t.artists.map(a => a.name).join(', '), dur: t.duration_ms };
+        }
+      } catch (e) { console.warn(e); }
+      if (best && best.sc >= 8) break;
+    }
+    return best;
+  }
+  function parseLrc(txt) {
+    const out = [];
+    for (const line of String(txt).split('\n')) {
+      const m = line.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/);
+      if (m) out.push([Math.round((+m[1] * 60 + +m[2]) * 1000), m[3].trim()]);
+    }
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+  async function findLyrics(o) {
+    try {
+      const r = await fetch('https://lrclib.net/api/search?' + new URLSearchParams({ track_name: simple(o.name), artist_name: o.artist.split(',')[0] }));
+      if (!r.ok) return null;
+      const list = await r.json();
+      if (!Array.isArray(list) || !list.length) return null;
+      const d = o.dur / 1000;
+      const synced = list.filter(x => x.syncedLyrics).sort((a, b) => Math.abs(a.duration - d) - Math.abs(b.duration - d));
+      if (synced.length) return { synced: parseLrc(synced[0].syncedLyrics) };
+      const plain = list.find(x => x.plainLyrics);
+      return plain ? { plain: plain.plainLyrics } : null;
+    } catch { return null; }
+  }
+  function prepare(item) {
+    if (prep[item.id]) return prep[item.id];
+    item.status = 'loading'; renderQueue();
+    return prep[item.id] = (async () => {
+      const [k, l] = await Promise.all([findKaraoke(item.orig), findLyrics(item.orig)]);
+      item.kara = k; item.lyr = l; item.status = 'ready';
+      save(); renderQueue();
+    })();
+  }
+  queue.forEach(q => { if (q.status !== 'ready') prepare(q); });
+
+  /* ---------- Warteschlange ---------- */
+  function renderQueue() {
+    $('#qc').textContent = queue.length ? `(${queue.length})` : '';
+    $('#queue').innerHTML = queue.length ? queue.map((q, i) => `
+      <li>
+        <div><b>${esc(q.singer)}</b><small>${esc(q.orig.name)} – ${esc(q.orig.artist)}</small></div>
+        <div class="acts">
+          ${i ? `<button data-a="up" data-i="${i}" aria-label="nach oben">↑</button>` : ''}
+          <button data-a="del" data-i="${i}" aria-label="entfernen">✕</button>
+        </div>
+        <div class="tag">${q.status !== 'ready' ? 'Suche Karaoke-Version …' :
+          (q.useOrig || !q.kara ? 'Original mit Gesang' : 'Karaoke-Version') + (q.lyr ? (q.lyr.synced ? ' · Text synchron' : ' · nur Text') : ' · kein Text')}
+          ${q.status === 'ready' && q.kara ? ` · <a href="#" data-a="sw" data-i="${i}">${q.useOrig ? 'Karaoke nehmen' : 'Original nehmen'}</a>` : ''}</div>
+      </li>`).join('') : '<li><small>Noch leer – QR-Code scannen!</small></li>';
+    broadcast();
+  }
+  $('#queue').addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    e.preventDefault();
+    const i = +b.dataset.i, q = queue[i]; if (!q) return;
+    if (b.dataset.a === 'del') queue.splice(i, 1);
+    if (b.dataset.a === 'up') [queue[i - 1], queue[i]] = [queue[i], queue[i - 1]];
+    if (b.dataset.a === 'sw') q.useOrig = !q.useOrig;
+    save(); renderQueue();
+  });
+  const qState = () => ({ t: 'queue', now: cur ? { s: cur.singer, n: cur.orig.name } : null, list: queue.map(q => ({ s: q.singer, n: q.orig.name })) });
+  function broadcast() { const m = qState(); conns.forEach(c => { try { c.open && c.send(m); } catch {} }); }
+
+  /* ---------- Verbindung zu den Gäste-Handys ---------- */
+  let peer, peerRetry = null;
+  function openRoom() {
+    try { peer && peer.destroy(); } catch {}
+    peer = new Peer(room);
+    peer.on('connection', c => {
+      conns.add(c);
+      c.on('data', m => onMsg(c, m).catch(err => console.warn(err)));
+      c.on('close', () => conns.delete(c));
+      c.on('error', () => conns.delete(c));
+    });
+    peer.on('disconnected', () => { try { peer.reconnect(); } catch {} });
+    peer.on('error', e => {
+      console.warn('peer', e.type);
+      if (['unavailable-id', 'network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
+        clearTimeout(peerRetry); peerRetry = setTimeout(openRoom, 4000);
+      }
+    });
+  }
+  openRoom();
+
+  async function onMsg(c, m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'hello') c.send(qState());
+    if (m.t === 'search' && typeof m.q === 'string') {
+      const q = m.q.trim().slice(0, 100); if (!q) return;
+      try {
+        const r = await api('/search?type=track&limit=8&market=DE&q=' + encodeURIComponent(q));
+        c.send({ t: 'results', rid: m.rid, items: (r?.tracks?.items || []).map(t => ({
+          uri: t.uri, name: t.name, artist: t.artists.map(a => a.name).join(', '), dur: t.duration_ms,
+          img: ((t.album.images || []).at(-1) || {}).url || '' })) });
+      } catch (e) { c.send({ t: 'err', msg: 'Suche hat nicht geklappt – nochmal probieren.' }); }
+    }
+    if (m.t === 'add') {
+      const name = String(m.name || '').trim().slice(0, 30), t = m.track;
+      if (!name || !t || typeof t.uri !== 'string' || !/^spotify:track:[A-Za-z0-9]{10,30}$/.test(t.uri)) return c.send({ t: 'err', msg: 'Das hat nicht geklappt.' });
+      const mine = queue.filter(q => q.singer.toLowerCase() === name.toLowerCase()).length;
+      if (mine >= cfg.limit) return c.send({ t: 'err', msg: `Du hast schon ${cfg.limit} Lied${cfg.limit > 1 ? 'er' : ''} in der Warteschlange – erst singen, dann neu wünschen.` });
+      const item = { id: rnd(8), singer: name, orig: { uri: t.uri, name: String(t.name).slice(0, 200), artist: String(t.artist).slice(0, 200), dur: +t.dur || 0 }, status: 'new', offset: 0 };
+      queue.push(item); save();
+      prepare(item);
+      c.send({ t: 'added', pos: queue.length });
+      renderQueue();
+      if (ready && !cur && ov.dataset.state === 'empty') showNext();
+    }
+  }
+
+  /* ---------- Ablauf ---------- */
+  function showNext() {
+    cur = null; renderNow(); broadcast();
+    if (!queue.length) {
+      ov.dataset.state = 'empty';
+      overlay(`<h2>Wer traut sich?</h2><p>QR-Code scannen, Namen eintragen, Lied aussuchen.</p><div id="ovqr"></div>`);
+      new QRCode($('#ovqr'), { text: JOIN, width: 320, height: 320, correctLevel: QRCode.CorrectLevel.M });
+      return;
+    }
+    ov.dataset.state = 'next';
+    const n = queue[0];
+    let left = cfg.countdown;
+    overlay(`<p>Als Nächstes</p><h2><span class="big">${esc(n.singer)}</span><br>${esc(n.orig.name)}</h2><p>${esc(n.orig.artist)}</p>
+      <div class="count" id="cd">${left || ''}</div>
+      <div class="row"><button id="bGo">Jetzt starten</button><button class="ghost" id="bWait">Warten</button></div>`);
+    $('#bGo').onclick = startNext;
+    $('#bWait').onclick = () => { clearInterval(cdT); $('#cd').textContent = ''; };
+    if (!left) return;
+    cdT = setInterval(() => { left--; const el = $('#cd'); if (el) el.textContent = left; if (left <= 0) startNext(); }, 1000);
+  }
+  async function startNext() {
+    clearInterval(cdT);
+    const item = queue[0]; if (!item) return showNext();
+    if (item.status !== 'ready') { $('#cd') && ($('#cd').textContent = '…'); await prepare(item); }
+    queue.shift(); save();
+    hideOverlay();
+    await playItem(item);
+  }
+  async function playItem(item) {
+    cur = item; ending = false; lineIdx = -2; lastPos = 0;
+    const k = !item.useOrig && item.kara;
+    cur.play = k ? item.kara : { uri: item.orig.uri, name: item.orig.name, dur: item.orig.dur };
+    renderNow(); renderQueue();
+    try {
+      await api('/me/player/play?device_id=' + devId, { method: 'PUT', body: JSON.stringify({ uris: [cur.play.uri] }) });
+      startedAt = performance.now();
+    } catch (e) {
+      overlay(`<h2>Lied ließ sich nicht abspielen</h2><p>${esc(e.message)}</p><div class="row"><button id="bSk">Weiter zum Nächsten</button></div>`);
+      $('#bSk').onclick = showNext;
+    }
+  }
+  function songEnded() {
+    if (ending) return; ending = true;
+    try { player.pause(); } catch {}
+    showNext();
+  }
+  function renderNow() {
+    $('#singer').textContent = cur ? cur.singer : 'Karaoke-Abend';
+    $('#song').textContent = cur ? `${cur.orig.name} – ${cur.orig.artist}` : 'Scannt den QR-Code und wünscht euch ein Lied';
+    const b = $('#badge');
+    b.className = cur ? 'badge' + (cur.useOrig || !cur.kara ? '' : ' k') : '';
+    b.textContent = cur ? (cur.useOrig || !cur.kara ? 'Original' : 'Karaoke') : '';
+    $('#lines').innerHTML = '';
+    $('#offs').textContent = '';
+    if (cur && !cur.lyr) $('#lines').innerHTML = '<div class="cur">Kein Text gefunden – Freestyle!</div>';
+    if (cur && cur.lyr && cur.lyr.plain) $('#lines').innerHTML = `<div class="plain">${esc(cur.lyr.plain)}</div>`;
+  }
+
+  /* ---------- Position abfragen + Text zeichnen ---------- */
+  setInterval(async () => {
+    if (!player || !cur || ending) return;
+    const s = await player.getCurrentState().catch(() => null);
+    if (!s) return;
+    base = { pos: s.position, t: performance.now(), paused: s.paused, dur: s.duration };
+    $('#bPlay').textContent = s.paused ? 'Weiter' : 'Pause';
+    const tr = s.track_window.current_track;
+    if (performance.now() - startedAt > 4000 && tr) {
+      const uri = (tr.linked_from && tr.linked_from.uri) || tr.uri;
+      const ours = uri === cur.play.uri || tr.uri === cur.play.uri || tr.name === cur.play.name;
+      const done = s.paused && (s.position === 0 && lastPos > s.duration - 5000 || s.position >= s.duration - 800);
+      if (!ours || done) return songEnded();
+    }
+    lastPos = s.position;
+  }, 400);
+
+  function frame() {
+    requestAnimationFrame(frame);
+    if (!cur || ending) return;
+    const pos = base.pos + (base.paused ? 0 : performance.now() - base.t);
+    $('#prog').style.width = base.dur ? Math.min(100, pos / base.dur * 100) + '%' : '0';
+    const L = cur.lyr && cur.lyr.synced; if (!L || !L.length) return;
+    const p = pos - (cur.offset || 0) * 1000;
+    let i = -1; while (i + 1 < L.length && L[i + 1][0] <= p) i++;
+    if (i !== lineIdx) {
+      lineIdx = i;
+      const row = (j, cls) => j >= 0 && j < L.length ? `<div class="${cls}">${esc(L[j][1] || '♪')}</div>` : `<div class="${cls}">&nbsp;</div>`;
+      $('#lines').innerHTML = row(i - 1, 'prev') + (i < 0 ? '<div class="cur" style="--p:0%">♪ ♪ ♪</div>' : row(i, 'cur')) + row(i + 1, 'n') + row(i + 2, 'n') + row(i + 3, 'n');
+    }
+    const c = $('#lines .cur');
+    if (c && i >= 0) {
+      const a = L[i][0], b = i + 1 < L.length ? L[i + 1][0] : a + 4000;
+      c.style.setProperty('--p', Math.max(0, Math.min(100, (p - a) / Math.min(b - a, 6000) * 100)) + '%');
+    }
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- Bedienung ---------- */
+  const shift = d => { if (!cur) return; cur.offset = Math.round(((cur.offset || 0) + d) * 10) / 10; lineIdx = -2; $('#offs').textContent = `Text-Versatz: ${cur.offset > 0 ? '+' : ''}${cur.offset.toLocaleString('de-DE')} s`; };
+  $('#bPlay').onclick = () => player && player.togglePlay();
+  $('#bNext').onclick = () => { if (cur) songEnded(); else if (ready) showNext(); };
+  $('#bMinus').onclick = () => shift(-0.5);
+  $('#bPlus').onclick = () => shift(0.5);
+  $('#bFull').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
+  $('#bPrint').onclick = () => {
+    const ps = $('#printSheet');
+    ps.innerHTML = '<div class="pg"><h1>Karaoke!</h1><p>Scannen, Namen eintragen, Lied wünschen.</p><div class="q" id="pq"></div><p>Du wirst aufgerufen, wenn du dran bist.</p></div>';
+    new QRCode($('#pq'), { text: JOIN, width: 420, height: 420, correctLevel: QRCode.CorrectLevel.M });
+    setTimeout(() => window.print(), 300);
+  };
+  $('#bClear').onclick = () => { queue = []; save(); renderQueue(); };
+  $('#bRoom').onclick = () => { LS.del('kk-room'); location.reload(); };
+  $('#bOut').onclick = () => { LS.del('kk-tok'); location.reload(); };
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); player && player.togglePlay(); }
+    if (e.key === 'n' || e.key === 'N') $('#bNext').click();
+    if (e.key === 'ArrowLeft') shift(-0.5);
+    if (e.key === 'ArrowRight') shift(0.5);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wakeLock && wakeLock.released) navigator.wakeLock?.request('screen').then(w => wakeLock = w, () => {}); });
+
+  renderQueue();
+}
+}
+</script>
+</body>
+</html>
