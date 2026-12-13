@@ -50,6 +50,7 @@ code{background:#0d0619;padding:3px 7px;border-radius:6px;overflow-wrap:anywhere
 #lines .hint{font-size:18px;color:var(--acc);font-weight:600}
 #lines .srow2{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
 #lines .srow2 button{font-size:18px}
+.toast{margin-top:8px;background:#5a1430;color:#ffd6e4;border-radius:10px;padding:10px 14px;font-weight:600;font-size:15px}
 .bar{height:6px;background:#2a1b45;border-radius:3px;overflow:hidden}
 #prog{height:100%;width:0;background:var(--acc)}
 .offs{font-size:13px;color:var(--dim);margin-top:6px;min-height:20px}
@@ -273,7 +274,16 @@ async function api(path, opt = {}) {
   let r = await go();
   if (r.status === 401) { const t = LS.get('kk-tok'); if (t) { t.exp = 0; LS.set('kk-tok', t); } r = await go(); }
   if (r.status === 204 || r.status === 202) return null;
-  if (!r.ok) throw new Error('Spotify ' + r.status + ': ' + (await r.text()).slice(0, 160));
+  if (!r.ok) {
+    const body = (await r.text()).slice(0, 300);
+    let reason = ''; try { reason = JSON.parse(body).error.reason || ''; } catch {}
+    const e = new Error(r.status === 429
+      ? (reason === 'QUOTA_EXCEEDED' ? 'Spotify-Kontingent aufgebraucht – Spotify lässt gerade keine Anfragen mehr zu. Später nochmal probieren.' : 'Zu viele Anfragen an Spotify – kurz warten.')
+      : 'Spotify-Fehler ' + r.status + ': ' + body.slice(0, 120));
+    e.status = r.status; e.reason = reason;
+    window.dispatchEvent(new CustomEvent('kk-error', { detail: e.message }));
+    throw e;
+  }
   const tx = await r.text();
   return tx ? JSON.parse(tx) : null;
 }
@@ -346,6 +356,7 @@ function renderStage() {
       <div id="lines"></div>
       <div class="bar"><div id="prog"></div></div>
       <div class="offs" id="offs"></div>
+      <div class="toast hidden" id="toast"></div>
     </main>
     <aside>
       <div class="qrbox"><div id="qr"></div><p>Scannen &amp; Lied wünschen</p></div>
@@ -438,7 +449,10 @@ function renderStage() {
   async function findKaraoke(o) {
     const nm = simple(o.name), ar = o.artist.split(',')[0];
     let best = null;
-    for (const q of [`${nm} ${ar} karaoke`, `${nm} karaoke`, `${nm} ${ar} instrumental`]) {
+    const memo = LS.get('kk-kara', {});
+    if (o.uri in memo) return memo[o.uri];
+    let failed = false;
+    for (const q of [`${nm} ${ar} karaoke`, `${nm} instrumental karaoke`]) {
       try {
         const r = await api('/search?type=track&limit=10&market=DE&q=' + encodeURIComponent(q));
         for (const t of r?.tracks?.items || []) {
@@ -446,9 +460,10 @@ function renderStage() {
           const sc = kscore(t, o);
           if (sc >= 6 && (!best || sc > best.sc)) best = { sc, uri: t.uri, id: t.id, name: t.name, artist: t.artists.map(a => a.name).join(', '), dur: t.duration_ms };
         }
-      } catch (e) { console.warn(e); }
-      if (best && best.sc >= 8) break;
+      } catch (e) { console.warn(e); failed = true; break; }
+      if (best && best.sc >= 7) break;
     }
+    if (!failed) { memo[o.uri] = best; LS.set('kk-kara', memo); }
     return best;
   }
   function parseLrc(txt) {
@@ -532,17 +547,25 @@ function renderStage() {
   }
   openRoom();
 
+  const searchCache = new Map();
+  window.addEventListener('kk-error', e => { const t = $('#toast'); if (!t) return; t.textContent = e.detail; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), 15000); });
   async function onMsg(c, m) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'hello') c.send(qState());
     if (m.t === 'search' && typeof m.q === 'string') {
       const q = m.q.trim().slice(0, 100); if (!q) return;
+      const ck = q.toLowerCase(), hit = searchCache.get(ck);
+      if (hit && Date.now() - hit.t < 600000) return c.send({ t: 'results', rid: m.rid, items: hit.items });
       try {
         const r = await api('/search?type=track&limit=8&market=DE&q=' + encodeURIComponent(q));
-        c.send({ t: 'results', rid: m.rid, items: (r?.tracks?.items || []).map(t => ({
+        const items = (r?.tracks?.items || []).map(t => ({
           uri: t.uri, name: t.name, artist: t.artists.map(a => a.name).join(', '), dur: t.duration_ms,
-          img: ((t.album.images || []).at(-1) || {}).url || '' })) });
-      } catch (e) { c.send({ t: 'err', msg: 'Suche hat nicht geklappt – nochmal probieren.' }); }
+          img: ((t.album.images || []).at(-1) || {}).url || '' }));
+        searchCache.set(ck, { t: Date.now(), items });
+        c.send({ t: 'results', rid: m.rid, items });
+      } catch (e) {
+        c.send({ t: 'err', msg: e.status === 429 ? 'Spotify ist gerade überlastet – bitte in ein paar Minuten nochmal suchen.' : 'Suche hat nicht geklappt (' + (e.status || 'Verbindung') + ') – nochmal probieren.' });
+      }
     }
     if (m.t === 'add') {
       const name = String(m.name || '').trim().slice(0, 30), t = m.track;
