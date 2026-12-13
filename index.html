@@ -283,7 +283,8 @@ async function ytSearch(q, key = LS.get('yk-key'), noCache = false) {
       reason === 'keyInvalid' || reason === 'badRequest' ? 'Der API-Schlüssel ist ungültig.' :
       reason === 'accessNotConfigured' ? 'Die „YouTube Data API v3“ ist im Google-Projekt noch nicht aktiviert.' :
       /referer|forbidden/i.test(reason) ? 'Der Schlüssel ist für diese Webseite gesperrt – Website-Einschränkung prüfen.' :
-      'YouTube-Fehler ' + r.status + (reason ? ' (' + reason + ')' : ''));
+      'YouTube-Fehler ' + r.status + (reason ? ' (' + reason + ')' : ''))
+      + (j && j.error && j.error.message ? ' – Google meldet: ' + String(j.error.message).slice(0, 200) : '');
     e.status = r.status;
     throw e;
   }
