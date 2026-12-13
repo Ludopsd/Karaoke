@@ -333,7 +333,7 @@ function renderStage() {
   const cfg = Object.assign({ limit: 2, countdown: 15 }, LS.get('kk-cfg', {}));
   let queue = LS.get('kk-queue', []);
   let cur = null, player = null, devId = null, ready = false;
-  let base = { pos: 0, t: 0, paused: true, dur: 0 }, lastPos = 0, startedAt = 0, ending = false;
+  let base = { pos: 0, t: 0, paused: true, dur: 0 }, lastPos = 0, lastRaw = -1, startedAt = 0, ending = false;
   let lineIdx = -2, cdT = null, wakeLock = null;
   const prep = {};
   const conns = new Set();
@@ -587,7 +587,8 @@ function renderStage() {
     await playItem(item);
   }
   async function playItem(item) {
-    cur = item; ending = false; lineIdx = -2; lastPos = 0;
+    cur = item; ending = false; lineIdx = -2; lastPos = 0; lastRaw = -1;
+    base = { pos: 0, t: performance.now(), paused: true, dur: 0 };
     const k = !item.useOrig && item.kara;
     cur.play = k ? item.kara : { uri: item.orig.uri, name: item.orig.name, dur: item.orig.dur };
     cur.sync = Object.assign({ off: 0, rate: 1 }, LS.get('kk-sync', {})[cur.play.uri] || {});
@@ -623,16 +624,24 @@ function renderStage() {
     if (!player || !cur || ending) return;
     const s = await player.getCurrentState().catch(() => null);
     if (!s) return;
-    base = { pos: s.position, t: performance.now(), paused: s.paused, dur: s.duration };
+    // Spotify meldet die Position nicht immer frisch (oft nur beim letzten Ereignis).
+    // Deshalb läuft eine eigene Uhr weiter und wird nur nachgestellt, wenn Spotify
+    // wirklich einen neuen Wert liefert, der deutlich abweicht.
+    const now = performance.now();
+    const ext = base.pos + (base.paused ? 0 : now - base.t);
+    const fresh = s.position !== lastRaw || s.paused !== base.paused;
+    lastRaw = s.position;
+    if (fresh && (s.paused || base.paused || Math.abs(s.position - ext) > 300)) base = { pos: s.position, t: now, paused: s.paused, dur: s.duration };
+    else base.dur = s.duration;
     $('#bPlay').textContent = s.paused ? 'Weiter' : 'Pause';
     const tr = s.track_window.current_track;
-    if (performance.now() - startedAt > 4000 && tr) {
+    if (now - startedAt > 4000 && tr) {
       const uri = (tr.linked_from && tr.linked_from.uri) || tr.uri;
       const ours = uri === cur.play.uri || tr.uri === cur.play.uri || tr.name === cur.play.name;
       const done = s.paused && (s.position === 0 && lastPos > s.duration - 5000 || s.position >= s.duration - 800);
       if (!ours || done) return songEnded();
     }
-    lastPos = s.position;
+    lastPos = s.paused ? s.position : Math.max(ext, s.position);
   }, 400);
 
   /* ---------- Text synchronisieren ---------- */
