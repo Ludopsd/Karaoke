@@ -39,7 +39,13 @@ code{background:#0d0619;padding:3px 7px;border-radius:6px;overflow-wrap:anywhere
 #lines{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.35em;text-align:center}
 #lines div{font-size:clamp(22px,2.6vw,38px);color:var(--dim);font-weight:600;transition:all .25s}
 #lines .prev{opacity:.35;font-size:clamp(18px,2vw,28px)}
-#lines .cur{font-size:clamp(34px,4.6vw,72px);font-weight:800;line-height:1.15;background:linear-gradient(90deg,var(--hi) var(--p,0%),var(--ink) var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
+#lines .cur{font-size:clamp(34px,4.6vw,72px);font-weight:800;line-height:1.15;color:var(--ink)}
+#lines .cur .w{background:linear-gradient(90deg,var(--hi) var(--p,0%),var(--ink) var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
+#lines .gap{display:flex;flex-direction:column;align-items:center;gap:12px;margin:10px 0}
+#lines .gap .gl{font-size:clamp(20px,2vw,30px);color:var(--acc);font-weight:800}
+#lines .gap .gl span{color:var(--dim);font-weight:600}
+#lines .gap .gb{width:min(70%,700px);height:14px;background:#2a1b45;border-radius:7px;overflow:hidden}
+#lines .gap .gb i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--hi));border-radius:7px}
 #lines .plain{font-size:clamp(18px,1.8vw,26px);color:var(--ink);white-space:pre-wrap;text-align:center;overflow:auto;max-height:70vh}
 #lines .hint{font-size:18px;color:var(--acc);font-weight:600}
 #lines .srow2{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
@@ -683,15 +689,59 @@ function renderStage() {
     const L = cur.lyr && cur.lyr.synced; if (!L || !L.length) return;
     const p = (pos - cur.sync.off) * cur.sync.rate;
     let i = -1; while (i + 1 < L.length && L[i + 1][0] <= p) i++;
-    if (i !== lineIdx) {
-      lineIdx = i;
-      const row = (j, cls) => j >= 0 && j < L.length ? `<div class="${cls}">${esc(L[j][1] || '♪')}</div>` : `<div class="${cls}">&nbsp;</div>`;
-      $('#lines').innerHTML = row(i - 1, 'prev') + (i < 0 ? '<div class="cur" style="--p:0%">♪ ♪ ♪</div>' : row(i, 'cur')) + row(i + 1, 'n') + row(i + 2, 'n') + row(i + 3, 'n');
+    const songEnd = base.dur ? (base.dur - cur.sync.off) * cur.sync.rate : p + 1;
+    // Geschätzte Singdauer einer Zeile: nicht länger als bis zur nächsten, ca. 0,2 s pro Zeichen
+    const est = j => Math.min((j + 1 < L.length ? L[j + 1][0] : songEnd) - L[j][0], Math.max(1500, L[j][1].length * 200));
+    // Nächste Zeile mit Text ab Index k
+    const nextSung = k => { while (k < L.length && !L[k][1]) k++; return k; };
+
+    // Liegt gerade ein Musik-Teil ohne Gesang vor?
+    let gap = null;
+    if (i < 0) {
+      const k = nextSung(0);
+      if (k < L.length && L[k][0] > 3000) gap = { s: 0, e: L[k][0], k, intro: true };
+    } else if (!L[i][1]) {
+      const k = nextSung(i + 1);
+      gap = { s: L[i][0], e: k < L.length ? L[k][0] : songEnd, k };
+    } else {
+      const lineEnd = L[i][0] + est(i), k = nextSung(i + 1), e = k < L.length ? L[k][0] : songEnd;
+      if (p > lineEnd && e - lineEnd > 4000) gap = { s: lineEnd, e, k };
     }
-    const c = $('#lines .cur');
-    if (c && i >= 0) {
-      const a = L[i][0], b = i + 1 < L.length ? L[i + 1][0] : a + 4000;
-      c.style.setProperty('--p', Math.max(0, Math.min(100, (p - a) / Math.min(b - a, 6000) * 100)) + '%');
+    if (gap && gap.e - gap.s < 3000) gap = null;
+
+    const key = gap ? 'g' + gap.k : 'l' + i;
+    if (key !== lineIdx) {
+      lineIdx = key;
+      const row = (j, cls) => j >= 0 && j < L.length && L[j][1] ? `<div class="${cls}">${esc(L[j][1])}</div>` : '';
+      const words = t => t.split(/\s+/).filter(Boolean).map(w => `<span class="w">${esc(w)}</span>`).join(' ');
+      if (gap) {
+        const last = gap.k >= L.length;
+        $('#lines').innerHTML = (gap.intro ? '' : row(i, 'prev'))
+          + `<div class="gap"><div class="gl">${gap.intro ? 'Intro' : last ? 'Outro' : 'Instrumental'} <span id="gc"></span></div><div class="gb"><i id="gf"></i></div></div>`
+          + row(gap.k, 'n') + row(nextSung(gap.k + 1), 'n');
+      } else {
+        $('#lines').innerHTML = row(i - 1, 'prev') + `<div class="cur">${words(L[i][1])}</div>`
+          + row(nextSung(i + 1), 'n') + row(nextSung(nextSung(i + 1) + 1), 'n');
+      }
+    }
+
+    if (gap) {
+      const f = Math.max(0, Math.min(1, (p - gap.s) / (gap.e - gap.s)));
+      const left = Math.max(0, Math.ceil((gap.e - p) / cur.sync.rate / 1000));
+      const gf = $('#gf'), gc = $('#gc');
+      if (gf) gf.style.width = f * 100 + '%';
+      if (gc) gc.textContent = gap.k >= L.length ? '' : left > 0 ? `– Gesang in ${left} s` : '– los geht’s!';
+    } else if (i >= 0) {
+      // Wort für Wort füllen, in Lesereihenfolge (auch bei Zeilenumbruch)
+      const f = Math.max(0, Math.min(1, (p - L[i][0]) / est(i)));
+      const ws = document.querySelectorAll('#lines .cur .w');
+      const total = [...ws].reduce((n, w) => n + w.textContent.length + 1, 0) || 1;
+      let c = 0;
+      ws.forEach(w => {
+        const a = c / total, b = (c + w.textContent.length + 1) / total;
+        c += w.textContent.length + 1;
+        w.style.setProperty('--p', Math.max(0, Math.min(100, (f - a) / (b - a) * 100)) + '%');
+      });
     }
   }
   requestAnimationFrame(frame);
