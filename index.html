@@ -41,6 +41,9 @@ code{background:#0d0619;padding:3px 7px;border-radius:6px;overflow-wrap:anywhere
 #lines .prev{opacity:.35;font-size:clamp(18px,2vw,28px)}
 #lines .cur{font-size:clamp(34px,4.6vw,72px);font-weight:800;line-height:1.15;background:linear-gradient(90deg,var(--hi) var(--p,0%),var(--ink) var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
 #lines .plain{font-size:clamp(18px,1.8vw,26px);color:var(--ink);white-space:pre-wrap;text-align:center;overflow:auto;max-height:70vh}
+#lines .hint{font-size:18px;color:var(--acc);font-weight:600}
+#lines .srow2{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+#lines .srow2 button{font-size:18px}
 .bar{height:6px;background:#2a1b45;border-radius:3px;overflow:hidden}
 #prog{height:100%;width:0;background:var(--acc)}
 .offs{font-size:13px;color:var(--dim);margin-top:6px;min-height:20px}
@@ -283,6 +286,12 @@ async function hostInit() {
 }
 
 function renderSetup(err) {
+  if (location.protocol !== 'https:' && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
+    app.innerHTML = `<div class="setup"><h1>Erst online stellen</h1>
+      <p>Diese Seite läuft gerade nur als Vorschau oder lokale Datei. Spotify braucht eine echte Adresse, die mit <b>https://</b> beginnt.</p>
+      <p>Lade die Datei zuerst hoch (z. B. GitHub Pages) und öffne dann diese Adresse im Browser. Erst dort zeigt dir die Seite die richtige Redirect URI.</p></div>`;
+    return;
+  }
   app.innerHTML = `
   <div class="setup">
     <h1>Karaoke-Abend einrichten</h1>
@@ -337,6 +346,7 @@ function renderStage() {
       <h3>Warteschlange <span id="qc"></span></h3>
       <ol id="queue"></ol>
       <div class="ctl">
+        <button id="bSync" style="grid-column:1/-1">Text synchronisieren (S)</button>
         <button id="bPlay" class="ghost">Pause</button>
         <button id="bNext">Nächstes Lied</button>
         <button id="bMinus" class="ghost" title="Text früher (Pfeil links)">Text −0,5 s</button>
@@ -351,7 +361,7 @@ function renderStage() {
         <button class="ghost" id="bClear">Warteschlange leeren</button>
         <button class="ghost" id="bRoom">Neuen QR-Code erzeugen</button>
         <button class="ghost" id="bOut">Von Spotify abmelden</button>
-        <p>Tasten: Leertaste = Pause, N = nächstes Lied, ← → = Text verschieben.</p>
+        <p>Tasten: Leertaste = Pause, N = nächstes Lied, ← → = Text verschieben, S = Text synchronisieren (dann ↑ ↓ Zeile wählen, Enter = Jetzt).</p>
       </details>
     </aside>
   </div>
@@ -416,6 +426,7 @@ function renderStage() {
     if (/a ?cap+el+a|vocals only|only vocals/.test(n)) s -= 10;
     if (words.length) { s += 4 * hit / words.length; if (hit / words.length < 0.5) s -= 6; }
     if (n.includes(o.artist.split(',')[0].toLowerCase())) s += 1;
+    if (o.dur && t.duration_ms) { const d = Math.abs(t.duration_ms - o.dur) / 1000; s += d < 3 ? 3 : d < 8 ? 1.5 : d < 15 ? 0 : -2; }
     return s;
   }
   async function findKaraoke(o) {
@@ -573,6 +584,8 @@ function renderStage() {
     cur = item; ending = false; lineIdx = -2; lastPos = 0;
     const k = !item.useOrig && item.kara;
     cur.play = k ? item.kara : { uri: item.orig.uri, name: item.orig.name, dur: item.orig.dur };
+    cur.sync = Object.assign({ off: 0, rate: 1 }, LS.get('kk-sync', {})[cur.play.uri] || {});
+    cur.taps = []; syncMode = null;
     renderNow(); renderQueue();
     try {
       await api('/me/player/play?device_id=' + devId, { method: 'PUT', body: JSON.stringify({ uris: [cur.play.uri] }) });
@@ -616,13 +629,59 @@ function renderStage() {
     lastPos = s.position;
   }, 400);
 
+  /* ---------- Text synchronisieren ---------- */
+  let syncMode = null;
+  const curPos = () => base.pos + (base.paused ? 0 : performance.now() - base.t);
+  function saveSync() {
+    const m = LS.get('kk-sync', {});
+    m[cur.play.uri] = { off: Math.round(cur.sync.off), rate: cur.sync.rate };
+    LS.set('kk-sync', m);
+  }
+  function enterSync() {
+    if (!cur || !cur.lyr || !cur.lyr.synced || !cur.lyr.synced.length) return;
+    const L = cur.lyr.synced, p = (curPos() - cur.sync.off) * cur.sync.rate;
+    let j = L.findIndex(l => l[0] > p && l[1]);
+    if (j < 0) j = L.length - 1;
+    syncMode = { j };
+    drawSync();
+  }
+  function drawSync() {
+    const L = cur.lyr.synced, j = syncMode.j;
+    const row = (k, c) => k >= 0 && k < L.length ? `<div class="${c}">${esc(L[k][1] || '♪')}</div>` : '';
+    $('#lines').innerHTML = `<div class="hint">Drück <b>Jetzt!</b> (Enter), sobald diese Zeile gesungen wird</div>`
+      + row(j - 1, 'prev') + `<div class="cur" style="--p:0%">${esc(L[j][1] || '♪')}</div>` + row(j + 1, 'n')
+      + `<div class="srow2"><button class="ghost" data-s="up">Zeile zurück</button><button data-s="now">Jetzt!</button><button class="ghost" data-s="dn">Zeile vor</button><button class="ghost" data-s="x">Abbrechen</button></div>`;
+  }
+  function moveSync(d) { if (!syncMode) return; const L = cur.lyr.synced; syncMode.j = Math.max(0, Math.min(L.length - 1, syncMode.j + d)); drawSync(); }
+  function tapNow() {
+    if (!syncMode) return;
+    const L = cur.lyr.synced, t = L[syncMode.j][0], pos = curPos();
+    cur.taps.push({ pos, t });
+    const A = cur.taps[0], B = cur.taps[cur.taps.length - 1];
+    let rate = cur.sync.rate;
+    if (A !== B && Math.abs(B.pos - A.pos) > 15000) { const r = (B.t - A.t) / (B.pos - A.pos); if (r > 0.85 && r < 1.15) rate = r; }
+    cur.sync = { off: B.pos - B.t / rate, rate };
+    saveSync();
+    syncMode = null; lineIdx = -2;
+    $('#offs').textContent = 'Text synchronisiert' + (rate !== 1 ? ' (inkl. Tempo)' : '') + ' – für dieses Lied gespeichert. Für Tempo-Abweichungen später nochmal synchronisieren.';
+  }
+  $('#lines').addEventListener('click', e => {
+    const b = e.target.closest('[data-s]'); if (!b) return;
+    const a = b.dataset.s;
+    if (a === 'now') tapNow();
+    if (a === 'up') moveSync(-1);
+    if (a === 'dn') moveSync(1);
+    if (a === 'x') { syncMode = null; lineIdx = -2; }
+  });
+
   function frame() {
     requestAnimationFrame(frame);
     if (!cur || ending) return;
-    const pos = base.pos + (base.paused ? 0 : performance.now() - base.t);
+    const pos = curPos();
     $('#prog').style.width = base.dur ? Math.min(100, pos / base.dur * 100) + '%' : '0';
+    if (syncMode) return;
     const L = cur.lyr && cur.lyr.synced; if (!L || !L.length) return;
-    const p = pos - (cur.offset || 0) * 1000;
+    const p = (pos - cur.sync.off) * cur.sync.rate;
     let i = -1; while (i + 1 < L.length && L[i + 1][0] <= p) i++;
     if (i !== lineIdx) {
       lineIdx = i;
@@ -638,7 +697,8 @@ function renderStage() {
   requestAnimationFrame(frame);
 
   /* ---------- Bedienung ---------- */
-  const shift = d => { if (!cur) return; cur.offset = Math.round(((cur.offset || 0) + d) * 10) / 10; lineIdx = -2; $('#offs').textContent = `Text-Versatz: ${cur.offset > 0 ? '+' : ''}${cur.offset.toLocaleString('de-DE')} s`; };
+  const shift = d => { if (!cur || !cur.sync) return; cur.sync.off += d * 1000; saveSync(); lineIdx = -2; const s = Math.round(cur.sync.off / 100) / 10; $('#offs').textContent = `Text-Versatz: ${s > 0 ? '+' : ''}${s.toLocaleString('de-DE')} s (gespeichert)`; };
+  $('#bSync').onclick = enterSync;
   $('#bPlay').onclick = () => player && player.togglePlay();
   $('#bNext').onclick = () => { if (cur) songEnded(); else if (ready) showNext(); };
   $('#bMinus').onclick = () => shift(-0.5);
@@ -655,6 +715,13 @@ function renderStage() {
   $('#bOut').onclick = () => { LS.del('kk-tok'); location.reload(); };
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
+    if (syncMode) {
+      if (e.key === 'Enter') { e.preventDefault(); return tapNow(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); return moveSync(-1); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); return moveSync(1); }
+      if (e.key === 'Escape') { syncMode = null; lineIdx = -2; return; }
+    }
+    if (e.key === 's' || e.key === 'S') return enterSync();
     if (e.code === 'Space') { e.preventDefault(); player && player.togglePlay(); }
     if (e.key === 'n' || e.key === 'N') $('#bNext').click();
     if (e.key === 'ArrowLeft') shift(-0.5);
